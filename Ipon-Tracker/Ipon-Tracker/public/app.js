@@ -9,7 +9,7 @@
   const CATS = ["Food", "Transport", "School", "Load and bills", "Shopping", "Health", "Fun", "Family", "Other"];
   const COLORS = ["#7A5AA8", "#3F9360", "#D9772B", "#3E7CB8", "#C8473F", "#9A7B12", "#4B665C"];
   const FREQ = { once: "One time", weekly: "Every week", biweekly: "Every 2 weeks", monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year" };
-  const PAY = { maturity: "All at the end (at maturity)", monthly: "Added every month", daily: "Added every day" };
+  const PAY = { maturity: "All at the end (at maturity)", monthly: "Added every month", daily: "Added every day", calendar: "On the 1st of each month (Maya Time Deposit Plus)" };
 
   let store, data = null, email = "", offline = false, isPreview = false, page = "home", month = C.today().slice(0, 7), shownDay = C.today();
 
@@ -22,6 +22,7 @@
   const active = () => list("deposits").filter(d => d.status === "active").sort((a, b) => a.end < b.end ? -1 : 1);
   const bal = (a, on = C.today()) => C.account(a, list("tx"), on);
   const depVal = (d, on = C.today()) => C.depositValue(d, on);
+  const inAmt = (d, on = C.today()) => C.putIn(d, on);
   const locked = id => active().filter(d => d.bank === id).reduce((n, d) => n + depVal(d), 0);
   const mainGoal = () => list("goals").find(g => g.main) || list("goals")[0];
 
@@ -29,7 +30,7 @@
     const T = C.today(), Y = C.addDays(T, -1);
     let free = 0, lock = 0, grew = 0;
     for (const a of accounts()) { const b = bal(a), y = bal(a, Y); free += b.balance; if (a.openDate < T) grew += b.interest - y.interest; }
-    for (const d of active()) { lock += depVal(d); grew += depVal(d) - depVal(d, Y); }
+    for (const d of active()) { lock += depVal(d); grew += depVal(d) - inAmt(d) - (d.start > Y ? 0 : depVal(d, Y) - inAmt(d, Y)); }
     return { free, lock, all: free + lock, grew };
   }
   function weekSpend() {
@@ -122,15 +123,15 @@
 
   function savings() {
     const T = C.today(), deps = active(), closed = list("deposits").filter(d => d.status === "closed"), goals = list("goals").sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
-    const grown = deps.reduce((n, d) => n + depVal(d) - d.principal, 0), set = goals.reduce((n, g) => n + g.saved, 0), t = totals();
+    const grown = deps.reduce((n, d) => n + depVal(d) - inAmt(d), 0), set = goals.reduce((n, g) => n + g.saved, 0), t = totals();
     return `<div class="hero"><h1>Savings</h1></div>
       <section><div class="head"><div><h2>Time deposits</h2>${deps.length ? `<p class="good">They have earned <b class="num">${peso(grown)}</b> so far.</p>` : ""}</div><button class="btn" data-act="deposit">Add a time deposit</button></div>
       ${deps.length ? `<ul class="rows">${deps.map(d => {
         const left = C.daysBetween(T, d.end), total = C.daysBetween(d.start, d.end), pct = Math.max(0, Math.min(100, (1 - left / total) * 100));
         return `<li><span class="dot" style="background:${esc((acc(d.bank) || {}).color || "#999")}"></span><div class="grow"><b>${esc(d.name)}</b><div class="soft small">${esc(bankName(d.bank))}, ${d.rate}% a year, ${left > 0 ? `unlocks ${day(d.end)} (${left} ${left === 1 ? "day" : "days"})` : "matured " + day(d.end)}</div><div class="meter" style="height:6px;margin:8px 0 0" role="img" aria-label="${Math.round(pct)}% of the term has passed"><i style="width:${pct}%"></i></div></div>
-        <div class="amt num">${peso(depVal(d))}<small>+${peso(depVal(d) - d.principal)}</small></div><button class="link" data-act="${left > 0 ? "view" : "collect"}" data-id="${esc(d.id)}" aria-label="${left > 0 ? "View" : "Collect"} ${esc(d.name)}">${left > 0 ? "View" : "Collect"}</button></li>`;
+        <div class="amt num">${peso(depVal(d))}<small>+${peso(depVal(d) - inAmt(d))} earned</small></div><button class="link" data-act="${left > 0 ? "view" : "collect"}" data-id="${esc(d.id)}" aria-label="${left > 0 ? "View" : "Collect"} ${esc(d.name)}">${left > 0 ? "View" : "Collect"}</button></li>`;
       }).join("")}</ul><p class="soft small" style="margin-top:10px">These are estimates after tax, based on the terms you entered. Your bank's figure is the final one.</p>` : `<p class="empty">Add a time deposit once and it will grow here every day.</p>`}
-      ${closed.length ? `<details style="margin-top:12px"><summary>Collected deposits (${closed.length})</summary><ul class="rows">${closed.map(d => `<li><div class="grow"><b>${esc(d.name)}</b><div class="soft small">${esc(bankName(d.bank))}, collected ${day(d.closedOn)}</div></div><div class="amt num">${peso(d.received)}<small>earned ${peso(d.received - d.principal)}</small></div><button class="link" data-act="deldep" data-id="${esc(d.id)}">Delete</button></li>`).join("")}</ul></details>` : ""}</section>
+      ${closed.length ? `<details style="margin-top:12px"><summary>Collected deposits (${closed.length})</summary><ul class="rows">${closed.map(d => `<li><div class="grow"><b>${esc(d.name)}</b><div class="soft small">${esc(bankName(d.bank))}, collected ${day(d.closedOn)}</div></div><div class="amt num">${peso(d.received)}<small>earned ${peso(d.received - inAmt(d))}</small></div><button class="link" data-act="deldep" data-id="${esc(d.id)}">Delete</button></li>`).join("")}</ul></details>` : ""}</section>
       <section><div class="head"><h2>Goals</h2><button class="btn" data-act="goal">Add a goal</button></div>
       ${goals.length ? `<ul class="rows">${goals.map(g => {
         const p = C.goalPace(g, T), pct = Math.min(100, Math.floor(g.saved / g.target * 100));
@@ -299,7 +300,7 @@
         fields: [{ k: "name", label: "Name", value: d?.name, hint: "For example: Maya 6 months" },
           { k: "bank", label: "Bank", type: "select", options: bankOpts(), value: d?.bank || (acc("maya") ? "maya" : "") },
           { k: "source", label: "Where did the money come from?", type: "select", options: [["", "It was already locked"], ...accounts().map(a => [a.id, `Take it from ${a.name} now`])], value: d?.source || "", hint: "Choose a bank only if that money is still counted in its balance here." },
-          { k: "principal", label: "Amount", type: "money", value: d?.principal },
+          { k: "principal", label: "First amount you put in", type: "money", value: d?.principal, hint: "Only what you deposited on the start date. Add later deposits with Add money." },
           { k: "rate", label: "Interest (% a year)", type: "number", value: d?.rate, half: 1 }, { k: "tax", label: "Tax on interest (%)", type: "number", value: d ? d.tax : 20, half: 1 },
           { k: "start", label: "Start date", type: "date", value: d?.start || T, half: 1 }, { k: "end", label: "End date", type: "date", value: d?.end || "", half: 1 },
           { k: "pay", label: "When is interest added?", type: "select", options: Object.entries(PAY), value: d?.pay || "maturity" }],
@@ -309,7 +310,9 @@
           const er = (!v.name && "Enter a name.") || badAmt(v.principal) || (!(v.rate >= 0 && v.rate <= 30) && "Enter an interest rate from 0 to 30.") || (!(tax >= 0 && tax <= 100) && "Enter a tax from 0 to 100.")
             || badDate(v.start, v.source) || (!v.end && "Choose an end date.") || (v.end <= v.start && "The end date must be after the start date.") || (C.daysBetween(v.start, v.end) > 7400 && "That term is longer than 20 years. Check the end date.");
           if (er) return er;
-          const nid = id || uid(), P = C.r2(v.principal), ops = [{ c: "deposits", id: nid, v: { ...(d || {}), ...v, principal: P, tax, status: "active" } }];
+          const nid = id || uid(), P = C.r2(v.principal), tops = d?.topups || [];
+          if (tops.some(t => t.date < v.start || t.date > v.end)) return "Some money you added later falls outside these dates. Remove it first or check the dates.";
+          const ops = [{ c: "deposits", id: nid, v: { ...(d || {}), ...v, principal: P, tax, status: "active" } }];
           if (v.source) ops.push({ c: "tx", id: "lock-" + nid, v: { type: "lock", amount: P, date: v.start, from: v.source, to: null, category: "", note: v.name, depositId: nid, created: Date.now() } });
           else if (d?.source) ops.push({ c: "tx", id: "lock-" + nid, del: true });
           store.apply(ops);
@@ -318,14 +321,36 @@
       });
     },
     view(id) {
-      const d = data.deposits[id], T = C.today(), v = depVal(d), pts = [];
+      const d = data.deposits[id], T = C.today(), v = depVal(d), pts = [], tops = (d.topups || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
       for (let s = d.start, i = 1; s < d.end && i < 300; s = C.addMonths(d.start, i++)) pts.push(s);
       pts.push(d.end);
       dlg.innerHTML = `<div class="form"><h2 id="dlg-title">${esc(d.name)}</h2><div class="chart"></div>
-        <dl class="facts"><dt>Worth today</dt><dd class="num">${peso(v)}</dd><dt>Earned so far</dt><dd class="num">${peso(v - d.principal)}</dd><dt>Growth by tomorrow</dt><dd class="num">${peso(depVal(d, C.addDays(T, 1)) - v)}</dd><dt>On ${day(d.end, 1)}</dt><dd class="num">${peso(depVal(d, d.end))}</dd><dt>Total interest after tax</dt><dd class="num">${peso(depVal(d, d.end) - d.principal)}</dd></dl>
+        <dl class="facts"><dt>Worth today</dt><dd class="num">${peso(v)}</dd><dt>You put in</dt><dd class="num">${peso(inAmt(d))}</dd><dt>Earned so far, after tax</dt><dd class="num">${peso(v - inAmt(d))}</dd><dt>Growth by tomorrow</dt><dd class="num">${peso(depVal(d, C.addDays(T, 1)) - v)}</dd><dt>On ${day(d.end, 1)}</dt><dd class="num">${peso(depVal(d, d.end))}</dd><dt>Total interest after tax</dt><dd class="num">${peso(depVal(d, d.end) - inAmt(d, d.end))}</dd></dl>
+        <details ${tops.length ? "open" : ""}><summary>Money you put in</summary><table><tr><th>Date</th><th>Amount</th></tr><tr><td>${day(d.start, 1)}</td><td class="num">${peso(d.principal)}</td></tr>${tops.map(t => `<tr><td>${day(t.date, 1)} <button class="link small" data-act="deltop" data-id="${esc(id + "|" + t.id)}" aria-label="Remove ${peso(t.amount)} added ${day(t.date, 1)}">Remove</button></td><td class="num">${peso(t.amount)}</td></tr>`).join("")}</table></details>
         <details><summary>Show as a table</summary><table><tr><th>Date</th><th>Estimated value</th></tr>${pts.map(p => `<tr><td>${day(p, 1)}</td><td class="num">${peso(depVal(d, p))}</td></tr>`).join("")}</table></details>
-        <div class="acts"><button class="btn main-btn" data-close>Done</button><button class="btn" data-act="deposit" data-id="${esc(id)}">Edit</button><button class="btn" data-act="collect" data-id="${esc(id)}">Withdraw early</button></div></div>`;
+        <div class="acts"><button class="btn main-btn" data-close>Done</button><button class="btn" data-act="topup" data-id="${esc(id)}">Add money</button><button class="btn" data-act="deposit" data-id="${esc(id)}">Edit</button><button class="btn" data-act="collect" data-id="${esc(id)}">Withdraw early</button></div></div>`;
       dlg.showModal(); chart(dlg.querySelector(".chart"), d);
+    },
+    topup(id) {
+      const d = data.deposits[id];
+      form({
+        title: "Add money to " + d.name,
+        fields: [{ k: "amount", label: "Amount you added", type: "money" }, { k: "date", label: "Date you added it", type: "date", value: C.today(), max: C.today() },
+          { k: "from", label: "Where did it come from?", type: "select", options: [["", "It is already locked, leave my banks as they are"], ...accounts().map(a => [a.id, `Take it from ${a.name}`])], value: "", hint: "Choose a bank only if that money is still counted in its balance here." }],
+        button: "Save",
+        save(v) {
+          const er = badAmt(v.amount) || badDate(v.date, v.from) || (v.date < d.start ? `This deposit started on ${day(d.start, 1)}.` : "") || (v.date > d.end ? "This deposit has already matured by that date." : "");
+          if (er) return er;
+          const t = { id: uid(), amount: C.r2(v.amount), date: v.date, from: v.from }, ops = [{ c: "deposits", id, v: { ...d, topups: [...(d.topups || []), t] } }];
+          if (v.from) ops.push({ c: "tx", id: "top-" + t.id, v: { type: "lock", amount: t.amount, date: t.date, from: t.from, to: null, category: "", note: d.name, depositId: id, created: Date.now() } });
+          store.apply(ops);
+        }
+      });
+    },
+    deltop(key) {
+      const [id, tid] = key.split("|"), d = data.deposits[id], t = d.topups.find(x => x.id === tid);
+      form({ title: `Remove ${peso(t.amount)}?`, intro: `<p style="margin-bottom:14px">Added to ${esc(d.name)} on ${day(t.date, 1)}.${t.from ? ` It goes back to ${esc(bankName(t.from))}.` : ""}</p>`, fields: [], button: "Keep it", save() { },
+        remove() { store.apply([{ c: "deposits", id, v: { ...d, topups: d.topups.filter(x => x.id !== tid) } }, ...(data.tx["top-" + tid] ? [{ c: "tx", id: "top-" + tid, del: true }] : [])]); } });
     },
     collect(id) {
       const d = data.deposits[id], early = d.end > C.today();
@@ -420,13 +445,13 @@
     if (t.type === "unlock" && dep) { const v = { ...dep, status: "active" }; delete v.closedOn; delete v.received; ops.push({ c: "deposits", id: dep.id, v }); }
     store.apply(ops);
   }
-  function removeDep(d) { store.apply([{ c: "deposits", id: d.id, del: true }, ...["lock-", "unlock-"].filter(k => data.tx[k + d.id]).map(k => ({ c: "tx", id: k + d.id, del: true }))]); }
+  function removeDep(d) { store.apply([{ c: "deposits", id: d.id, del: true }, ...list("tx").filter(t => t.depositId === d.id).map(t => ({ c: "tx", id: t.id, del: true }))]); }
 
   // One line: the deposit's estimated value from start to end, with today marked.
   function chart(box, d) {
     const W = 470, H = 190, L = 6, R = 12, top = 34, bot = 26, n = C.daysBetween(d.start, d.end), T = C.today(), now = Math.max(0, Math.min(n, C.daysBetween(d.start, T)));
     const val = i => depVal(d, C.addDays(d.start, i)), lo = d.principal, hi = Math.max(val(n), lo + .01);
-    const x = i => L + (W - L - R) * i / n, y = v => H - bot - (H - top - bot) * (v - lo) / (hi - lo), step = Math.max(1, n / 120), P = [];
+    const x = i => L + (W - L - R) * i / n, y = v => H - bot - (H - top - bot) * (v - lo) / (hi - lo), step = Math.max(1, n / 240), P = [];
     for (let i = 0; i < n; i += step) P.push(Math.round(i)); P.push(n);
     const line = a => a.map((i, k) => (k ? "L" : "M") + x(i).toFixed(1) + " " + y(val(i)).toFixed(1)).join("");
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Estimated value grows from ${peso(lo)} to ${peso(val(n))}"><path d="M${L} ${H - bot}H${W - R}" stroke="#C9D8C8"/>

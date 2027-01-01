@@ -28,8 +28,33 @@
   }
 
   /* Estimated value of a time deposit on a date, after tax. Stops growing at maturity.
-     d: { principal, rate (% a year), tax (%), start, end, pay: "maturity" | "monthly" | "daily" } */
+     d: { principal, rate (% a year), tax (%), start, end, pay: "maturity" | "monthly" | "daily" | "calendar",
+          topups: [{ id, date, amount, from }] } */
   function depositValue(d, on) {
+    const tops = (d.topups || []).filter(t => t.date <= on);
+    if (d.pay === "calendar") return calendarValue(d, tops, on);
+    return tops.reduce((n, t) => n + pieceValue({ ...d, principal: t.amount, start: t.date }, on), pieceValue(d, on));
+  }
+
+  /* Interest on each day's closing balance, added on the 1st of the next month after tax.
+     Between those dates the value includes what has been earned but not added yet. */
+  function calendarValue(d, tops, on) {
+    const end = on < d.end ? on : d.end, add = {};
+    for (const t of tops) add[t.date] = (add[t.date] || 0) + t.amount;
+    let bal = d.principal + (add[d.start] || 0), gross = 0;
+    for (let day = d.start; day < end;) {
+      gross += bal * d.rate / 100 / 365;
+      day = addDays(day, 1);
+      if (day.endsWith("-01")) { const g = r2(gross); bal = r2(bal + g - r2(g * d.tax / 100)); gross = 0; }
+      bal += add[day] || 0;
+    }
+    return bal + gross * (1 - d.tax / 100);
+  }
+
+  /* Money put in up to a date, without interest. */
+  const putIn = (d, on) => r2((d.topups || []).filter(t => t.date <= on).reduce((n, t) => n + t.amount, d.principal));
+
+  function pieceValue(d, on) {
     const end = on < d.end ? on : d.end;
     const days = Math.max(0, daysBetween(d.start, end));
     const r = (d.rate / 100) * (1 - d.tax / 100);
@@ -96,6 +121,6 @@
     return { left, weekly: Math.ceil(left / Math.max(1, Math.ceil(days / 7)) * 100) / 100, late: false };
   }
 
-  const api = { today, addDays, addMonths, daysBetween, r2, nextDate, depositValue, effect, account, weekStart, goalPace };
+  const api = { today, addDays, addMonths, daysBetween, r2, nextDate, depositValue, putIn, effect, account, weekStart, goalPace };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Calc = api;
 })(this);
