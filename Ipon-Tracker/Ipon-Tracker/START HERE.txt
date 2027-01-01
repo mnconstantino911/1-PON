@@ -1,0 +1,46 @@
+IPON: YOUR PRIVATE MONEY TRACKER
+
+TRY IT FIRST
+Open the "public" folder and double-click index.html. It shows sample numbers only.
+
+PUT IT ONLINE (about 15 minutes, one time)
+
+1. Create a Firebase project
+   Go to https://console.firebase.google.com and sign in with your Gmail.
+   Click Create a project, name it (for example "ipon"), and turn off Google Analytics.
+   Stay on the free Spark plan. It does not need a payment card.
+   Open Project settings (gear icon) and copy the Project ID.
+
+2. Turn on Google sign-in
+   Open Authentication (under Security or Build) and click Get started.
+   Under Sign-in method choose Google, turn it on, pick your support email, and Save.
+
+3. Create the database
+   Open Firestore (under Databases & Storage or Build) and click Create database.
+   Choose Standard edition if asked, and keep the name (default).
+   Location: asia-southeast1 (Singapore) is close to the Philippines. It cannot be changed later.
+   Choose production mode, NOT test mode.
+
+4. Install Node.js
+   Download the LTS version from https://nodejs.org and install it with the default options.
+
+5. Run the setup
+   Double-click setup.bat. If Windows shows a warning, click More info, then Run anyway.
+   Enter your Project ID and Gmail, then sign in when your browser opens.
+   When it says DONE, open the link it shows.
+
+CHECK THAT IT IS PRIVATE
+Before entering real numbers, open the link in an Incognito window and sign in with a
+DIFFERENT Google account. You should see "does not have access to this tracker."
+If that account gets in, stop and do not enter your real numbers.
+
+KEEP IT SAFE
+Turn on 2-Step Verification for your Google account.
+Never type bank account numbers, PINs, or passwords into the tracker.
+Do not share this folder after setup. It contains your email address.
+
+PUT IT ON YOUR PHONE
+Open the link in Chrome or Safari, then choose Add to Home screen.
+
+UPDATE IT LATER
+Replace the files in this folder with the new ones and run setup.bat again. Your records stay.
