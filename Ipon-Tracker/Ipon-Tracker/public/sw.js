@@ -1,7 +1,7 @@
 /* Keeps the app's own files available offline. Your records are handled by Firestore, not here. */
-const CACHE = "ipon-1";
+const CACHE = "ipon-2";
 const FILES = ["./", "index.html", "style.css", "config.js", "calc.js", "art.js", "store.js", "app.js", "vendor/firebase.js",
-  "manifest.webmanifest", "icon.svg", "icon-192.png", "fonts/grandstander-latin-wght-normal.woff2", "fonts/grandstander-latin-ext-wght-normal.woff2",
+  "manifest.webmanifest", "icon.svg", "icon-192.png", "fonts/bricolage-grotesque-latin-wght-normal.woff2", "fonts/bricolage-grotesque-latin-ext-wght-normal.woff2",
   "fonts/hanken-grotesk-latin-wght-normal.woff2", "fonts/hanken-grotesk-latin-ext-wght-normal.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

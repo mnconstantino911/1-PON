@@ -9,7 +9,7 @@
     const put = (c, id, v) => { s[c][id] = { id, ...v }; };
     const open = D(-40);
     [["landbank", "Landbank", "Scholarship arrives here", 21000, "#7A5AA8", 0], ["maya", "Maya", "Main savings, locked", 0, "#3F9360", 0],
-      ["maribank", "Maribank", "Backup savings, try not to touch", 8000, "#D9772B", 3.75], ["metrobank", "Metrobank", "Backup savings, can withdraw", 5500, "#3E7CB8", 0],
+      ["maribank", "Maribank", "Backup savings", 8000, "#D9772B", 3.75], ["metrobank", "Metrobank", "Backup savings", 5500, "#3E7CB8", 0],
       ["gcash", "GCash", "Everyday spending", 1800, "#C8473F", 0]]
       .forEach(([id, name, role, opening, color, rate], i) => put("accounts", id, { name, role, opening, color, openDate: open, tax: 20, rates: rate ? [{ from: open, rate }] : [], order: i }));
     put("deposits", "d1", { bank: "maya", name: "Laptop fund", principal: 12000, rate: 5, tax: 20, start: D(-35), end: D(145), pay: "maturity", status: "active", source: "landbank" });
@@ -22,7 +22,7 @@
     put("dues", "u1", { kind: "pay", name: "Family savings", amount: 500, freq: "monthly", next: D(2), anchor: Number(D(2).slice(8)), remind: 3, from: "gcash", to: "", category: "Family savings" });
     put("dues", "u2", { kind: "pay", name: "Co-op contribution", amount: 300, freq: "monthly", next: D(12), anchor: Number(D(12).slice(8)), remind: 3, from: "landbank", to: "", category: "Co-op" });
     put("dues", "u3", { kind: "save", name: "Weekly savings", amount: 250, freq: "weekly", next: D(5), anchor: 1, remind: 1, from: "landbank", to: "metrobank", category: "" });
-    put("settings", "main", { allowance: 1500, pet: "Tarsi" });
+    put("settings", "main", { allowance: 1500, pet: "Bun" });
     const emit = () => onState({ ready: true, data: s });
     queueMicrotask(emit);
     return { apply(ops) { for (const o of ops) o.del ? delete s[o.c][o.id] : put(o.c, o.id, o.v); emit(); }, signOut: null };
