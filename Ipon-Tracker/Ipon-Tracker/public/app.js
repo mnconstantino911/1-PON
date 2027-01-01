@@ -165,16 +165,60 @@
       }).join("")}</ul><p class="small ${set > t.all ? "bad" : "soft"}" style="margin-top:10px">${set > t.all ? `You have set aside ${peso(set - t.all)} more than you have in your banks.` : `${peso(set)} of your ${peso(t.all)} is set aside for goals.`} Setting money aside is a label only. It does not move money between banks.</p>` : `<p class="empty">Saving for a trip or something you want? Add it here with a target amount and date.</p>`}</section>`;
   }
 
+  // The three kinds of schedule. Each keeps one color, one icon and one name everywhere.
+  const KIND = {
+    pay: { title: "To pay", sub: "Money going out", icon: `<circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8 16L16 8M9.500 8H16v6.500" class="cut"/>` },
+    save: { title: "To set aside", sub: "Still my money", icon: `<path d="M7 3h10v3.200q3 1.500 3 5V18q0 4-4 4H8q-4 0-4-4v-6.800q0-3.500 3-5z" fill="currentColor"/><path d="M7.500 6.500h9" class="cut"/><circle cx="12" cy="14.500" r="3" class="cut"/>` },
+    receive: { title: "Expected", sub: "Money coming in", icon: `<circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M16 8L8 16M14.500 16H8V9.500" class="cut"/>` }
+  };
+  const kicon = k => `<svg class="kicon" viewBox="0 0 24 24" aria-hidden="true">${KIND[k].icon}</svg>`;
+  /* Every date a schedule falls on inside a month, including one that is late. */
+  function dates(d, m) {
+    const out = [];
+    for (let at = d.next, n = 0; at && !d.done && at.slice(0, 7) <= m && n < 400; at = C.nextDate(at, d.freq, d.anchor), n++) if (at.startsWith(m)) out.push(at);
+    return out;
+  }
+  let cal = C.today().slice(0, 7), picked = "";
+  const monthName = (m, o = { month: "long" }) => new Date(m + "-15T12:00:00").toLocaleDateString("en-PH", o);
+
+  function dueCard(d) {
+    const T = C.today(), n = C.daysBetween(T, d.next), late = n < 0;
+    const wait = n === 0 ? "Today" : n === 1 ? "Tomorrow" : late ? (d.kind === "receive" ? "Not yet received" : when(n)) : `In ${n} days`;
+    const from = d.from && acc(d.from), short = d.kind === "pay" && from && n <= 14 && bal(from).balance < d.amount;
+    const route = [d.from, d.to].filter(Boolean).map(id => `<span class="stop">${bicon(id)}${esc(bankName(id))}</span>`).join(`<svg class="go" viewBox="0 0 20 12" aria-label="to"><path d="M1 6H18M13 1.500L18 6L13 10.500"/></svg>`);
+    return `<li class="due"><div class="top"><div class="leaf" aria-hidden="true"><span>${monthName(d.next.slice(0, 7), { month: "short" })}</span><b>${Number(d.next.slice(8))}</b></div>
+      <div class="what"><h3>${esc(d.name)}</h3><p class="num">${peso(d.amount).replace(/\.00$/, "")}</p></div><button class="link" data-act="due" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.name)}">Edit</button></div>
+      <p class="tags"><span class="pill ${late ? "late" : n <= d.remind ? "soon" : ""}">${wait}</span><span class="soft small">${FREQ[d.freq]}</span></p>
+      <p class="route">${d.kind === "receive" ? "Goes to " : d.kind === "pay" ? "From " : ""}${route}</p>
+      ${short ? `<p class="short">Only ${peso(bal(from).balance)} available in ${esc(from.name)}</p>` : ""}
+      <button class="btn" data-act="settle" data-id="${esc(d.id)}" aria-label="${VERB[d.kind]}: ${esc(d.name)}">${VERB[d.kind]}</button></li>`;
+  }
+
+  function calendar(live) {
+    const T = C.today(), first = cal + "-01", lead = C.daysBetween(C.weekStart(first), first), size = C.daysBetween(first, C.addMonths(first, 1)), on = {};
+    for (const d of live) for (const x of dates(d, cal)) (on[x] = on[x] || []).push({ k: d.kind, name: d.name, amount: d.amount });
+    for (const t of list("tx")) if (t.dueId && t.dueDate && t.dueDate.startsWith(cal)) (on[t.dueDate] = on[t.dueDate] || []).push({ k: { expense: "pay", transfer: "save", income: "receive" }[t.type], name: t.note, amount: t.amount, done: true });
+    const ORDER = ["receive", "pay", "save"], keys = Object.keys(on).sort();
+    for (const k of keys) on[k].sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
+    const show = on[picked] ? picked : keys.find(k => k >= T) || keys[0];
+    let cells = "<span></span>".repeat(lead);
+    for (let i = 0; i < size; i++) {
+      const x = C.addDays(first, i), it = on[x] || [], cls = `day${x === T ? " now" : ""}${x === show ? " on" : ""}`, num = `<span class="n">${i + 1}</span>`;
+      cells += it.length ? `<button class="${cls}" data-act="pick" data-id="${x}" aria-pressed="${x === show}" aria-label="${day(x)}: ${esc(it.map(o => o.name + " " + peso(o.amount) + (o.done ? ", done" : "")).join("; "))}">${num}<span class="marks">${it.slice(0, 4).map(o => `<span class="k-${o.k} ${o.done ? "past" : ""}">${kicon(o.k)}</span>`).join("")}${it.length > 4 ? `<small>+${it.length - 4}</small>` : ""}</span></button>` : `<span class="${cls}">${num}</span>`;
+    }
+    return `<section class="part"><div class="head"><h2>${monthName(cal, { month: "long", year: "numeric" })}</h2><div class="pick"><button data-act="cal" data-id="-1" aria-label="Previous month" ${cal <= T.slice(0, 7) ? "disabled" : ""}>&#8249;</button><button data-act="cal" data-id="1" aria-label="Next month">&#8250;</button></div></div>
+      <div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<span class="wd">${x}</span>`).join("")}${cells}</div>
+      ${show ? `<div class="picked" aria-live="polite"><h3>${day(show)}</h3><ul>${on[show].map(o => `<li class="k-${o.k}">${kicon(o.k)}<span>${esc(o.name)}${o.done ? ` <span class="soft">(done)</span>` : ""}</span><b class="num">${o.k === "receive" ? "+" : o.k === "pay" ? "-" : ""}${peso(o.amount)}</b></li>`).join("")}</ul></div>` : `<p class="empty">Nothing scheduled this month.</p>`}</section>`;
+  }
+
   function dues() {
-    const T = C.today(), all = list("dues").sort((a, b) => a.next < b.next ? -1 : 1), live = all.filter(d => !d.done), done = all.filter(d => d.done);
-    const word = { pay: "Pay from", save: "Save from", receive: "Goes to" };
-    return `<div class="hero"><h1>Dues and schedule</h1><p class="soft" style="margin-top:6px">Co-op contributions, family savings, your own savings habit, and money you expect.</p><div class="acts"><button class="btn main-btn" data-act="due">Add to schedule</button></div></div>
-      <section>${live.length ? `<ul class="rows">${live.map(d => {
-        const n = C.daysBetween(T, d.next);
-        return `<li class="wide"><div class="grow"><b>${esc(d.name)}</b><div class="small ${n < 0 && d.kind !== "receive" ? "bad" : "soft"}">${day(d.next)}, ${d.kind === "receive" ? (n < 0 ? "not received yet" : "expected") : when(n)}</div><div class="soft small">${FREQ[d.freq]}. ${word[d.kind]} ${esc(bankName(d.from || d.to))}${d.kind === "save" ? " to " + esc(bankName(d.to)) : ""}.</div></div>
-        <div class="amt num">${peso(d.amount)}</div><button class="btn" data-act="settle" data-id="${esc(d.id)}" aria-label="${VERB[d.kind]}: ${esc(d.name)}">${VERB[d.kind]}</button><button class="link" data-act="due" data-id="${esc(d.id)}" aria-label="Edit ${esc(d.name)}">Edit</button></li>`;
-      }).join("")}</ul>` : `<p class="empty">Nothing scheduled. Add your family savings or co-op contribution and ${esc(settings().pet)} will remind you.</p>`}
-      ${done.length ? `<details style="margin-top:12px"><summary>Finished (${done.length})</summary><ul class="rows">${done.map(d => `<li><div class="grow">${esc(d.name)}</div><div class="amt num">${peso(d.amount)}</div><button class="link" data-act="due" data-id="${esc(d.id)}">Edit</button></li>`).join("")}</ul></details>` : ""}</section>`;
+    const all = list("dues").sort((a, b) => a.next < b.next ? -1 : a.next > b.next ? 1 : b.amount - a.amount), live = all.filter(d => !d.done), done = all.filter(d => d.done), M = C.today().slice(0, 7);
+    return `<div class="hero"><div class="head"><h1>Dues</h1><button class="btn main-btn" data-act="due">Add to schedule</button></div></div>
+      ${live.length ? `<div class="bankwrap"><div class="lanes">${["pay", "save", "receive"].map(k => {
+        const mine = live.filter(d => d.kind === k), sum = mine.reduce((n, d) => n + d.amount * dates(d, M).length, 0);
+        return `<section class="lane k-${k}"><header>${kicon(k)}<div><h2>${KIND[k].title}</h2><p class="soft small">${KIND[k].sub}</p></div></header><p class="left"><b class="num">${peso(sum).replace(/\.00$/, "")}</b> <span class="soft small">left in ${monthName(M)}</span></p>${mine.length ? `<ul>${mine.map(dueCard).join("")}</ul>` : `<p class="soft small none">Nothing here yet.</p>`}</section>`;
+      }).join("")}</div></div>${calendar(live)}` : `<p class="empty">Nothing scheduled. Add your family savings or co-op contribution and ${esc(settings().pet)} will remind you.</p>`}
+      ${done.length ? `<details style="margin-top:20px"><summary>Finished (${done.length})</summary><ul class="rows">${done.map(d => `<li><div class="grow">${esc(d.name)}</div><div class="amt num">${peso(d.amount)}</div><button class="link" data-act="due" data-id="${esc(d.id)}">Edit</button></li>`).join("")}</ul></details>` : ""}`;
   }
 
   function setup() {
@@ -258,6 +302,8 @@
   }
 
   const ACT = {
+    cal(n) { cal = C.addMonths(cal + "-01", Number(n)).slice(0, 7); picked = ""; render(); },
+    pick(x) { picked = x; render(); },
     pretend(k) { pretend = k; render(); },
     theme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("ipon-theme", t); } catch (e) { /* private mode */ } $("meta[name=theme-color]").content = t === "dark" ? "#1A1D21" : "#DDE2E7"; render(); },
     go(id) { page = id; render(); scrollTo(0, 0); },
